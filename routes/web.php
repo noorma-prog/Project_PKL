@@ -3,15 +3,16 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GoogleAuthController;
-use App\Http\Controllers\PasswordSetupController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PadalController;
+use App\Http\Controllers\PasswordSetupController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\TeknisiController;
 use App\Http\Controllers\TicketAttachmentController;
 use App\Http\Controllers\UserTicketController;
-use App\Http\Controllers\NotificationController;
-use App\Http\Controllers\PushSubscriptionController;
 use App\Models\User;
 use App\Services\EmailVerificationSender;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -40,8 +41,10 @@ Route::middleware('guest')->group(function () {
 
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'handleProviderCallback'])
     ->name('auth.google.callback');
-Route::get('/auth/google/mobile/redirect', [GoogleAuthController::class, 'redirectToMobileProvider'])
-    ->name('auth.google.mobile.redirect');
+Route::post('/auth/google/mobile/token', [GoogleAuthController::class, 'exchangeMobileIdToken'])
+    ->middleware('throttle:10,1')
+    ->withoutMiddleware(PreventRequestForgery::class)
+    ->name('auth.google.mobile.token');
 Route::get('/auth/google/mobile/consume', [GoogleAuthController::class, 'consumeMobileLogin'])
     ->name('auth.google.mobile.consume');
 
@@ -62,7 +65,7 @@ Route::get('/email/verify', function () {
 Route::get('/email/verify/{id}/{hash}', function (Request $request, $id, $hash) {
     $user = User::find($id);
 
-    if (!$user || !hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+    if (! $user || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
         return redirect()->route('login')->with(
             'error',
             'Tautan verifikasi tidak valid. Minta tautan baru melalui formulir di halaman ini.'
@@ -71,7 +74,7 @@ Route::get('/email/verify/{id}/{hash}', function (Request $request, $id, $hash) 
 
     $alreadyVerified = $user->hasVerifiedEmail();
 
-    if (!$alreadyVerified) {
+    if (! $alreadyVerified) {
         $user->markEmailAsVerified();
     }
 
@@ -95,11 +98,11 @@ Route::post('/email/verification-notification', function (Request $request) {
     $user = $request->user();
 
     if ($user->hasVerifiedEmail()
-        || (!$user->requiresEmailVerification() && $user->role !== User::ROLE_USER)) {
+        || (! $user->requiresEmailVerification() && $user->role !== User::ROLE_USER)) {
         return back()->with('error', 'Alamat email akun ini tidak memerlukan verifikasi ulang.');
     }
 
-    if (!app(EmailVerificationSender::class)->send($user)) {
+    if (! app(EmailVerificationSender::class)->send($user)) {
         return back()->with('error', EmailVerificationSender::FAILURE_MESSAGE);
     }
 

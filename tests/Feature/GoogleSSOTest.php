@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Firebase\JWT\JWT;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\GoogleProvider;
@@ -35,9 +38,17 @@ class GoogleSSOTest extends TestCase
         Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]);
         config([
             'services.google.client_id' => 'google-client-id',
+            'services.google.android_client_id' => 'google-android-client-id',
             'services.google.client_secret' => 'google-client-secret',
             'services.google.redirect' => 'http://localhost/auth/google/callback',
+            'cache.stores.file.path' => sys_get_temp_dir().DIRECTORY_SEPARATOR.'layanit-google-auth-test-cache',
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Cache::store('file')->flush();
+        parent::tearDown();
     }
 
     public function test_login_page_has_a_google_sign_in_option(): void
@@ -60,44 +71,45 @@ class GoogleSSOTest extends TestCase
         $this->assertSame(session('state'), $query['state']);
     }
 
-    public function test_mobile_google_redirect_requests_account_selection(): void
-    {
-        $response = $this->get(route('auth.google.mobile.redirect'));
-
-        $response->assertRedirectContains('accounts.google.com');
-        $response->assertSessionHas('mobile_google_login');
-        $this->assertIsArray(session('mobile_google_login'));
-
-        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
-        $this->assertSame('select_account', $query['prompt']);
-    }
-
-    public function test_mobile_google_login_uses_a_short_lived_ticket_for_the_webview_session(): void
+    public function test_native_google_id_token_is_verified_and_exchanged_for_a_webview_session_ticket(): void
     {
         $user = $this->createUser(User::ROLE_USER);
-        $this->withSession([
-            'mobile_google_login' => ['expires_at' => now()->addMinutes(10)->timestamp],
+        [$idToken, $keySet] = $this->createGoogleIdToken($user->email);
+        Http::fake([
+            'https://www.googleapis.com/oauth2/v3/certs' => Http::response($keySet),
         ]);
 
-        $provider = Mockery::mock(GoogleProvider::class);
-        $provider->shouldReceive('user')->once()->andReturn(GoogleUser::fake([
-            'email' => $user->email,
-            'email_verified' => true,
-        ]));
-        Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
-
-        $callback = $this->get(route('auth.google.callback', ['state' => 'callback-state']));
-        $location = (string) $callback->headers->get('Location');
-
-        $this->assertSame('layanitmobile', parse_url($location, PHP_URL_SCHEME));
-        $this->assertSame('auth', parse_url($location, PHP_URL_HOST));
-        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
-        $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $query['ticket'] ?? '');
+        $response = $this->postJson(route('auth.google.mobile.token'), [
+            'id_token' => $idToken,
+        ]);
+        $response->assertOk()->assertJsonStructure(['ticket']);
+        $ticket = $response->json('ticket');
+        $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $ticket);
         $this->assertGuest();
+        $this->postJson(route('auth.google.mobile.token'), ['id_token' => $idToken])
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Token Google ini sudah pernah digunakan. Silakan pilih akun lagi.');
 
-        $this->get(route('auth.google.mobile.consume', ['ticket' => $query['ticket']]))
+        $this->get(route('auth.google.mobile.consume', ['ticket' => $ticket]))
             ->assertRedirect(route('user.dashboard'));
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_native_google_id_token_with_the_wrong_audience_is_rejected(): void
+    {
+        $user = $this->createUser(User::ROLE_USER);
+        [$idToken, $keySet] = $this->createGoogleIdToken(
+            $user->email,
+            audience: 'unexpected-client-id'
+        );
+        Http::fake([
+            'https://www.googleapis.com/oauth2/v3/certs' => Http::response($keySet),
+        ]);
+
+        $this->postJson(route('auth.google.mobile.token'), ['id_token' => $idToken])
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Akun Google ini belum memiliki akses ke LayanIT.');
+        $this->assertGuest();
     }
 
     public function test_google_callback_regenerates_the_authenticated_session(): void
@@ -280,6 +292,43 @@ class GoogleSSOTest extends TestCase
                 ->assertSessionHas('error', $message);
             $this->assertGuest();
         }
+    }
+
+    private function createGoogleIdToken(
+        string $email,
+        string $audience = 'google-client-id',
+    ): array {
+        $privateKey = openssl_pkey_new([
+            'private_key_type' => OPENSSL_KEYTYPE_RSA,
+            'private_key_bits' => 2048,
+        ]);
+        $this->assertNotFalse($privateKey);
+        $this->assertTrue(openssl_pkey_export($privateKey, $privateKeyPem));
+
+        $keyDetails = openssl_pkey_get_details($privateKey);
+        $this->assertIsArray($keyDetails);
+        $keySet = [
+            'keys' => [[
+                'kty' => 'RSA',
+                'alg' => 'RS256',
+                'use' => 'sig',
+                'kid' => 'google-test-key',
+                'n' => rtrim(strtr(base64_encode($keyDetails['rsa']['n']), '+/', '-_'), '='),
+                'e' => rtrim(strtr(base64_encode($keyDetails['rsa']['e']), '+/', '-_'), '='),
+            ]],
+        ];
+        $idToken = JWT::encode([
+            'iss' => 'https://accounts.google.com',
+            'aud' => $audience,
+            'azp' => 'google-android-client-id',
+            'sub' => 'google-test-subject',
+            'email' => $email,
+            'email_verified' => true,
+            'iat' => time(),
+            'exp' => time() + 300,
+        ], $privateKeyPem, 'RS256', 'google-test-key');
+
+        return [$idToken, $keySet];
     }
 
     private function createUser(string $role, array $attributes = []): User

@@ -3,13 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use DomainException;
+use Firebase\JWT\JWK;
+use Firebase\JWT\JWT;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
+use UnexpectedValueException;
 
 class GoogleAuthController extends Controller
 {
@@ -29,41 +37,13 @@ class GoogleAuthController extends Controller
         return Socialite::driver('google')->redirect();
     }
 
-    public function redirectToMobileProvider(Request $request): RedirectResponse
-    {
-        if (! $this->isConfigured()) {
-            return $this->redirectToMobileApp('error', 'not_configured');
-        }
-
-        $request->session()->put('mobile_google_login', [
-            'expires_at' => now()->addMinutes(10)->timestamp,
-        ]);
-
-        return Socialite::driver('google')
-            ->with(['prompt' => 'select_account'])
-            ->redirect();
-    }
-
     public function handleProviderCallback(Request $request): RedirectResponse
     {
-        $mobileLogin = $request->session()->pull('mobile_google_login');
-        $isMobileLogin = is_array($mobileLogin)
-            && is_int($mobileLogin['expires_at'] ?? null)
-            && $mobileLogin['expires_at'] >= now()->timestamp;
-
         if ($request->filled('error')) {
-            if ($isMobileLogin) {
-                return $this->redirectToMobileApp('error', 'cancelled');
-            }
-
             return redirect()->route('login')->with('error', 'Login dengan Google dibatalkan.');
         }
 
         if (! $this->isConfigured()) {
-            if ($isMobileLogin) {
-                return $this->redirectToMobileApp('error', 'not_configured');
-            }
-
             return redirect()->route('login')->with(
                 'error',
                 'Login Google belum dikonfigurasi. Hubungi Administrator.'
@@ -73,10 +53,6 @@ class GoogleAuthController extends Controller
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (InvalidStateException) {
-            if ($isMobileLogin) {
-                return $this->redirectToMobileApp('error', 'invalid_state');
-            }
-
             return redirect()->route('login')->with(
                 'error',
                 'Sesi login Google tidak valid atau telah kedaluwarsa. Silakan coba kembali.'
@@ -88,10 +64,6 @@ class GoogleAuthController extends Controller
         $googleEmailVerified = ($googleIdentity['email_verified'] ?? $googleIdentity['verified_email'] ?? false) === true;
 
         if (! $googleEmailVerified || ! filter_var($googleEmail, FILTER_VALIDATE_EMAIL)) {
-            if ($isMobileLogin) {
-                return $this->redirectToMobileApp('error', 'account_unavailable');
-            }
-
             return $this->denyLogin();
         }
 
@@ -101,10 +73,6 @@ class GoogleAuthController extends Controller
             ->get();
 
         if ($matchingUsers->isEmpty()) {
-            if ($isMobileLogin) {
-                return $this->redirectToMobileApp('error', 'registration_required');
-            }
-
             $request->session()->put('google_registration', [
                 'email' => $googleEmail,
                 'name' => $googleUser->getName(),
@@ -118,34 +86,114 @@ class GoogleAuthController extends Controller
         }
 
         if ($matchingUsers->count() !== 1) {
-            return $isMobileLogin
-                ? $this->redirectToMobileApp('error', 'account_unavailable')
-                : $this->denyLogin();
+            return $this->denyLogin();
         }
 
         $user = $matchingUsers->first();
 
         if (! $user) {
-            return $isMobileLogin
-                ? $this->redirectToMobileApp('error', 'account_unavailable')
-                : $this->denyLogin();
+            return $this->denyLogin();
         }
 
         $loginError = $this->loginRestrictionMessage($user);
         if ($loginError !== null) {
-            return $isMobileLogin
-                ? $this->redirectToMobileApp('error', 'account_unavailable')
-                : redirect()->route('login')->with('error', $loginError);
-        }
-
-        if ($isMobileLogin) {
-            return $this->issueMobileLoginTicket($user);
+            return redirect()->route('login')->with('error', $loginError);
         }
 
         Auth::login($user);
         $request->session()->regenerate();
 
         return redirect()->route($this->dashboardRouteName($user));
+    }
+
+    public function exchangeMobileIdToken(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_token' => ['required', 'string', 'max:8192'],
+        ]);
+        $webClientId = config('services.google.client_id');
+        $androidClientId = config('services.google.android_client_id');
+
+        if (! is_string($webClientId) || ! filled($webClientId)
+            || ! is_string($androidClientId) || ! filled($androidClientId)) {
+            return response()->json([
+                'message' => 'Login Google mobile belum dikonfigurasi di server.',
+            ], 503);
+        }
+
+        try {
+            $keySet = Cache::remember('google:openid:key-set', now()->addHour(), function (): array {
+                $response = Http::acceptJson()
+                    ->timeout(8)
+                    ->get('https://www.googleapis.com/oauth2/v3/certs');
+
+                if (! $response->successful() || ! is_array($response->json('keys'))) {
+                    throw new ConnectionException('Google signing keys are unavailable.');
+                }
+
+                return $response->json();
+            });
+
+            $claims = JWT::decode($validated['id_token'], JWK::parseKeySet($keySet));
+        } catch (ConnectionException) {
+            return response()->json([
+                'message' => 'Layanan verifikasi Google sedang tidak tersedia. Coba lagi nanti.',
+            ], 503);
+        } catch (DomainException|InvalidArgumentException|UnexpectedValueException) {
+            return response()->json([
+                'message' => 'Token Google tidak valid atau telah kedaluwarsa.',
+            ], 401);
+        }
+
+        $audiences = is_array($claims->aud ?? null)
+            ? $claims->aud
+            : [$claims->aud ?? null];
+        $issuer = $claims->iss ?? null;
+        $authorizedParty = $claims->azp ?? null;
+        $email = strtolower(trim((string) ($claims->email ?? '')));
+
+        if (! in_array($webClientId, $audiences, true)
+            || ! in_array($issuer, ['accounts.google.com', 'https://accounts.google.com'], true)
+            || $authorizedParty !== $androidClientId
+            || ($claims->email_verified ?? false) !== true
+            || ! filter_var($email, FILTER_VALIDATE_EMAIL)
+            || ! is_string($claims->sub ?? null)
+            || $claims->sub === ''
+            || ! is_numeric($claims->exp ?? null)
+            || ! is_numeric($claims->iat ?? null)) {
+            return response()->json([
+                'message' => 'Akun Google ini belum memiliki akses ke LayanIT.',
+            ], 401);
+        }
+
+        $tokenCacheKey = 'google:mobile:id-token:'.hash('sha256', $validated['id_token']);
+        if (! Cache::add($tokenCacheKey, true, now()->addSeconds((int) $claims->exp - now()->timestamp))) {
+            return response()->json([
+                'message' => 'Token Google ini sudah pernah digunakan. Silakan pilih akun lagi.',
+            ], 401);
+        }
+
+        $matchingUsers = User::query()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->limit(2)
+            ->get();
+
+        if ($matchingUsers->count() !== 1) {
+            return response()->json([
+                'message' => 'Akun Google ini belum terdaftar atau belum memiliki akses ke LayanIT.',
+            ], 403);
+        }
+
+        $user = $matchingUsers->first();
+        if (! $user || $this->loginRestrictionMessage($user) !== null) {
+            return response()->json([
+                'message' => 'Akun Google ini belum terdaftar atau belum memiliki akses ke LayanIT.',
+            ], 403);
+        }
+
+        return response()->json([
+            'ticket' => $this->issueMobileLoginTicket($user),
+        ]);
     }
 
     public function consumeMobileLogin(Request $request): RedirectResponse
@@ -188,7 +236,7 @@ class GoogleAuthController extends Controller
         return redirect()->route($this->dashboardRouteName($user));
     }
 
-    private function issueMobileLoginTicket(User $user): RedirectResponse
+    private function issueMobileLoginTicket(User $user): string
     {
         $ticket = Str::random(64);
         Cache::store('file')->put(
@@ -197,19 +245,12 @@ class GoogleAuthController extends Controller
             now()->addSeconds(self::MOBILE_LOGIN_TICKET_TTL_SECONDS)
         );
 
-        return $this->redirectToMobileApp('ticket', $ticket);
+        return $ticket;
     }
 
     private function mobileLoginTicketKey(string $ticket): string
     {
         return self::MOBILE_LOGIN_TICKET_PREFIX.hash('sha256', $ticket);
-    }
-
-    private function redirectToMobileApp(string $key, string $value): RedirectResponse
-    {
-        $query = http_build_query([$key => $value], '', '&', PHP_QUERY_RFC3986);
-
-        return redirect()->away('layanitmobile://auth/callback?'.$query);
     }
 
     private function loginRestrictionMessage(User $user): ?string
