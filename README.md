@@ -88,6 +88,10 @@ Google sign-in uses Laravel Socialite and only authenticates an existing LayanIT
 
 Production is not configured or deployed by this change. After approval, set the three Google OAuth environment values on the host (with `GOOGLE_REDIRECT_URI=https://layanit.tesmagang.site/auth/google/callback`), make sure HTTPS session cookies and the existing proxy/URL settings are correct, and clear/cache Laravel config as part of the approved deployment procedure.
 
+## Google sign-in (mobile app)
+
+The mobile app starts Google sign-in at `/auth/google/mobile/redirect`. Google returns to the same web callback configured above; after account and approval checks, the server redirects to `layanitmobile://auth/callback` with a short-lived, one-time ticket. The app must send that ticket to `/auth/google/mobile/consume` over HTTPS to establish its authenticated web session. Configure the mobile app to handle the `layanitmobile` URI scheme, and configure the Google OAuth client with the exact callback URI for each environment (local and hosted). The ticket cache uses Laravel's file cache, so ensure `storage/framework/cache/data` is writable by the application user on the host.
+
 ## Ticket categories and activity schedules
 
 Reporters enter a free-text issue category; the submitted category is stored as a category record and linked to the ticket. Admin category CRUD routes are disabled while existing category/ticket records remain intact. Each ticket also stores the requested activity date and start/end times separately from its automatically generated submission timestamps. Old tickets keep nullable schedule fields.

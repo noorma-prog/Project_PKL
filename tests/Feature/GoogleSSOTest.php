@@ -60,6 +60,46 @@ class GoogleSSOTest extends TestCase
         $this->assertSame(session('state'), $query['state']);
     }
 
+    public function test_mobile_google_redirect_requests_account_selection(): void
+    {
+        $response = $this->get(route('auth.google.mobile.redirect'));
+
+        $response->assertRedirectContains('accounts.google.com');
+        $response->assertSessionHas('mobile_google_login');
+        $this->assertIsArray(session('mobile_google_login'));
+
+        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+        $this->assertSame('select_account', $query['prompt']);
+    }
+
+    public function test_mobile_google_login_uses_a_short_lived_ticket_for_the_webview_session(): void
+    {
+        $user = $this->createUser(User::ROLE_USER);
+        $this->withSession([
+            'mobile_google_login' => ['expires_at' => now()->addMinutes(10)->timestamp],
+        ]);
+
+        $provider = Mockery::mock(GoogleProvider::class);
+        $provider->shouldReceive('user')->once()->andReturn(GoogleUser::fake([
+            'email' => $user->email,
+            'email_verified' => true,
+        ]));
+        Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
+
+        $callback = $this->get(route('auth.google.callback', ['state' => 'callback-state']));
+        $location = (string) $callback->headers->get('Location');
+
+        $this->assertSame('layanitmobile', parse_url($location, PHP_URL_SCHEME));
+        $this->assertSame('auth', parse_url($location, PHP_URL_HOST));
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $query['ticket'] ?? '');
+        $this->assertGuest();
+
+        $this->get(route('auth.google.mobile.consume', ['ticket' => $query['ticket']]))
+            ->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_google_callback_regenerates_the_authenticated_session(): void
     {
         $user = $this->createUser(User::ROLE_USER);

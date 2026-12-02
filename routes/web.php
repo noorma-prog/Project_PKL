@@ -34,11 +34,16 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->name('login.post');
     Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirectToProvider'])
         ->name('auth.google.redirect');
-    Route::get('/auth/google/callback', [GoogleAuthController::class, 'handleProviderCallback'])
-        ->name('auth.google.callback');
     Route::get('/register', [AuthController::class, 'showRegisterForm'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])->name('register.post');
 });
+
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'handleProviderCallback'])
+    ->name('auth.google.callback');
+Route::get('/auth/google/mobile/redirect', [GoogleAuthController::class, 'redirectToMobileProvider'])
+    ->name('auth.google.mobile.redirect');
+Route::get('/auth/google/mobile/consume', [GoogleAuthController::class, 'consumeMobileLogin'])
+    ->name('auth.google.mobile.consume');
 
 Route::post('/email/verification-resend', [AuthController::class, 'resendVerificationEmail'])
     ->middleware('throttle:6,1')
@@ -146,7 +151,7 @@ Route::middleware(['auth', 'role:user'])->prefix('user')->name('user.')->group(f
 // -------------------------------------------------------------
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
-    
+
     // Tiket, Verifikasi & Penugasan
     Route::get('/tickets', [AdminController::class, 'tickets'])->name('tickets.index');
     Route::get('/tickets/{id}', [AdminController::class, 'showTicket'])->name('tickets.show');
@@ -167,7 +172,6 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::patch('/users/{id}/reject', [AdminController::class, 'rejectUser'])->name('users.reject');
     Route::patch('/users/{id}/status', [AdminController::class, 'toggleUserStatus'])->name('users.toggle-status');
     Route::delete('/users/{id}', [AdminController::class, 'destroyUser'])->name('users.destroy');
-
 
     // Mengelola Padal (CRUD)
     Route::get('/padals', [AdminController::class, 'padals'])->name('padals.index');
@@ -197,7 +201,7 @@ Route::middleware(['auth', 'role:padal'])->prefix('padal')->name('padal.')->grou
     Route::post('/tickets/{id}/technicians', [PadalController::class, 'updateTicketTechnicians'])->name('tickets.technicians');
     Route::post('/tickets/{id}/history-note', [PadalController::class, 'addHistoryNote'])->name('tickets.history-note');
     Route::post('/tickets/{id}/complete', [PadalController::class, 'completeTicket'])->name('tickets.complete');
-    
+
     // Mengelola Anggota (Lihat Anggota, Tambah Anggota, Hapus Anggota)
     Route::get('/members', [PadalController::class, 'members'])->name('members.index');
     Route::post('/members', [PadalController::class, 'addMember'])->name('members.store');
