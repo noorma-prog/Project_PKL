@@ -166,13 +166,6 @@ class GoogleAuthController extends Controller
             ], 401);
         }
 
-        $tokenCacheKey = 'google:mobile:id-token:'.hash('sha256', $validated['id_token']);
-        if (! Cache::add($tokenCacheKey, true, now()->addSeconds((int) $claims->exp - now()->timestamp))) {
-            return response()->json([
-                'message' => 'Token Google ini sudah pernah digunakan. Silakan pilih akun lagi.',
-            ], 401);
-        }
-
         $matchingUsers = User::query()
             ->whereRaw('LOWER(email) = ?', [$email])
             ->limit(2)

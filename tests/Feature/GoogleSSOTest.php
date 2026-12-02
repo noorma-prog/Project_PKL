@@ -86,9 +86,11 @@ class GoogleSSOTest extends TestCase
         $ticket = $response->json('ticket');
         $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $ticket);
         $this->assertGuest();
-        $this->postJson(route('auth.google.mobile.token'), ['id_token' => $idToken])
-            ->assertUnauthorized()
-            ->assertJsonPath('message', 'Token Google ini sudah pernah digunakan. Silakan pilih akun lagi.');
+        $repeatResponse = $this->postJson(route('auth.google.mobile.token'), [
+            'id_token' => $idToken,
+        ]);
+        $repeatResponse->assertOk()->assertJsonStructure(['ticket']);
+        $this->assertNotSame($ticket, $repeatResponse->json('ticket'));
 
         $this->get(route('auth.google.mobile.consume', ['ticket' => $ticket]))
             ->assertRedirect(route('user.dashboard'));

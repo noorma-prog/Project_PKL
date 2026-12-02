@@ -88,9 +88,23 @@ Google sign-in uses Laravel Socialite and only authenticates an existing LayanIT
 
 Production is not configured or deployed by this change. After approval, set the three Google OAuth environment values on the host (with `GOOGLE_REDIRECT_URI=https://layanit.tesmagang.site/auth/google/callback`), make sure HTTPS session cookies and the existing proxy/URL settings are correct, and clear/cache Laravel config as part of the approved deployment procedure.
 
-## Google sign-in (mobile app)
+## Google sign-in (native Android app)
 
-The mobile app starts Google sign-in at `/auth/google/mobile/redirect`. Google returns to the same web callback configured above; after account and approval checks, the server redirects to `layanitmobile://auth/callback` with a short-lived, one-time ticket. The app must send that ticket to `/auth/google/mobile/consume` over HTTPS to establish its authenticated web session. Configure the mobile app to handle the `layanitmobile` URI scheme, and configure the Google OAuth client with the exact callback URI for each environment (local and hosted). The ticket cache uses Laravel's file cache, so ensure `storage/framework/cache/data` is writable by the application user on the host.
+The Flutter app uses Google's native Android sign-in, posts the resulting ID token to `/auth/google/mobile/token`, and opens `/auth/google/mobile/consume` in its WebView with a short-lived session ticket. The server verifies the token signature and issuer, checks that its audience is the Web OAuth client and its authorized party is the Android OAuth client, then enforces the existing account, email-verification, and staff-approval rules. The ID token and OAuth client secret must never be hard-coded in the app.
+
+Configure both OAuth clients in the same Google Cloud project:
+
+1. Keep the existing **Web application** client. Set its Client ID as `GOOGLE_CLIENT_ID` in the Laravel environment and pass that same public Client ID to Flutter as `GOOGLE_SERVER_CLIENT_ID`. Keep its secret only in the server-side `GOOGLE_CLIENT_SECRET`.
+2. Create an **Android** OAuth client using the app's package name `com.example.layanit_mobile` and the SHA-1 fingerprint for the signing certificate used to build the app. Set its Client ID as `GOOGLE_ANDROID_CLIENT_ID` in the Laravel environment. The package name and fingerprint must match the installed build.
+3. Keep `GOOGLE_REDIRECT_URI` configured for the existing website's regular browser login. Native mobile sign-in uses the token endpoint and does not use a mobile redirect URI.
+
+For the existing test host, set `GOOGLE_ANDROID_CLIENT_ID` in the server's private `.env` (do not replace the Web Client ID or expose the Client Secret), then refresh Laravel's cached config as the application user with `php artisan config:clear` and `php artisan config:cache`. No new hosting or database migration is needed. The Flutter app's default server is `https://layanit.tesmagang.site`; run it with the Web Client ID:
+
+```powershell
+flutter run --dart-define="GOOGLE_SERVER_CLIENT_ID=WEB_CLIENT_ID.apps.googleusercontent.com"
+```
+
+Replace the example value with the **Web application Client ID** from Google Cloud Console. If using a different server, also pass `--dart-define="BASE_URL=https://your-server-domain"`. Never put `GOOGLE_CLIENT_SECRET` in a `--dart-define` or the mobile project.
 
 ## Ticket categories and activity schedules
 
