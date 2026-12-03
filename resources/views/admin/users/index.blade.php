@@ -4,11 +4,124 @@
 @section('page_title', 'Data Pengguna')
 @section('page_subtitle', 'Kelola layanan IT dengan informasi yang jelas.')
 
+@section('styles')
+    <style>
+        @media (max-width: 991.98px) {
+            body:has(.admin-users-page) .topbar {
+                padding-right: 0.75rem;
+                padding-left: 0.75rem;
+            }
+
+            body:has(.admin-users-page) .topbar > .d-flex {
+                gap: 0.5rem !important;
+            }
+
+            body:has(.admin-users-page) .topbar-user-badge {
+                padding: 0.3rem 0.55rem;
+                font-size: 0.68rem;
+                white-space: nowrap;
+            }
+
+            .admin-users-page .users-list-card {
+                overflow: visible;
+                border: 0;
+                background: transparent;
+                box-shadow: none !important;
+            }
+
+            .admin-users-page .users-table tbody > tr:not(.table-empty-row) {
+                margin: 0 0 0.85rem;
+                padding: 0.75rem;
+            }
+
+            .admin-users-page .users-table tbody > tr:not(.table-empty-row) > td {
+                grid-template-columns: minmax(5.25rem, 30%) minmax(0, 1fr);
+                gap: 0.65rem;
+                padding: 0.65rem 0;
+            }
+
+            .admin-users-page .user-name,
+            .admin-users-page .user-contact,
+            .admin-users-page .user-satker {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .admin-users-page .user-role-details,
+            .admin-users-page .user-status-details {
+                display: flex;
+                min-width: 0;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 0.4rem 0.65rem;
+            }
+
+            .admin-users-page .user-status-details {
+                justify-content: flex-start;
+            }
+
+            .admin-users-page .user-role-details .user-satker {
+                margin-top: 0 !important;
+            }
+
+            .admin-users-page .user-status-details .user-email-status {
+                margin-top: 0 !important;
+                overflow-wrap: anywhere;
+            }
+
+            .admin-users-page .user-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.5rem !important;
+            }
+
+            .admin-users-page .user-actions form {
+                display: inline-flex;
+            }
+
+            .admin-users-page .user-actions .btn {
+                display: inline-flex;
+                width: 44px;
+                min-width: 44px;
+                height: 44px;
+                min-height: 44px;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            body:has(.admin-users-page) .topbar > .d-flex:last-child {
+                gap: 0.4rem !important;
+            }
+
+            .admin-users-page .users-filter-card > .card-body {
+                padding: 1rem !important;
+            }
+
+            .admin-users-page .users-filter-form {
+                row-gap: 0.75rem !important;
+            }
+
+            .admin-users-page .users-add-link {
+                display: flex;
+                width: 100%;
+                min-height: 48px;
+                align-items: center;
+                justify-content: center;
+            }
+        }
+    </style>
+@endsection
+
 @section('content')
+<div class="admin-users-page">
 <!-- Filter & Action Bar -->
-<div class="card mb-4">
+<div class="card mb-4 users-filter-card">
     <div class="card-body p-3">
-        <form method="GET" action="{{ route('admin.users.index') }}" class="row g-3 align-items-end">
+        <form method="GET" action="{{ route('admin.users.index') }}" class="row g-3 align-items-end users-filter-form">
             <div class="col-md-4">
                 <label for="search" class="form-label">Cari pengguna</label>
                 <input type="text" name="search" id="search" class="form-control" placeholder="Nama, email, atau NRP/NIP" value="{{ request('search') }}">
@@ -40,16 +153,16 @@
 </div>
 
 <div class="mb-4">
-    <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
+    <a href="{{ route('admin.users.create') }}" class="btn btn-primary users-add-link">
         <i class="bi bi-person-plus-fill me-1"></i> Tambah Pengguna
     </a>
 </div>
 
 <!-- Daftar Pengguna -->
-<div class="card mb-4">
+<div class="card mb-4 users-list-card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle users-table">
                 <thead>
                     <tr>
                         <th class="ps-3">PENGGUNA</th>
@@ -61,9 +174,9 @@
                 <tbody>
                     @forelse($users as $user)
                         <tr>
-                            <td class="ps-3" data-label="Pengguna">
-                                <div class="fw-bold text-dark">{{ $user->name }}</div>
-                                <div class="small text-muted">
+                            <td class="ps-3 user-details-cell" data-label="Pengguna">
+                                <div class="fw-bold text-dark user-name">{{ $user->name }}</div>
+                                <div class="small text-muted user-contact">
                                     {{ $user->email }}
                                     @if($user->nrp_nip)
                                         • NRP: {{ $user->nrp_nip }}
@@ -71,26 +184,30 @@
                                 </div>
                             </td>
                             <td data-label="Role & Satker">
-                                <span class="badge role-badge-{{ $user->role }} text-uppercase">{{ $user->role }}</span>
-                                <div class="small text-muted mt-1">{{ $user->satuan_kerja ?? '-' }}</div>
+                                <div class="user-role-details">
+                                    <span class="badge role-badge-{{ $user->role }} text-uppercase">{{ $user->role }}</span>
+                                    <div class="small text-muted mt-1 user-satker">{{ $user->satuan_kerja ?? '-' }}</div>
+                                </div>
                             </td>
                             <td data-label="Status">
-                                @if(in_array($user->role, ['padal', 'teknisi'], true) && !$user->is_active && !$user->hasVerifiedEmail() && $user->requiresEmailVerification())
-                                    <span class="badge bg-warning text-dark">Menunggu Aktivasi</span>
-                                @elseif($user->is_active)
-                                    <span class="badge bg-success">Aktif</span>
-                                @else
-                                    <span class="badge bg-danger">Nonaktif</span>
-                                @endif
+                                <div class="user-status-details">
+                                    @if(in_array($user->role, ['padal', 'teknisi'], true) && !$user->is_active && !$user->hasVerifiedEmail() && $user->requiresEmailVerification())
+                                        <span class="badge bg-warning text-dark">Menunggu Aktivasi</span>
+                                    @elseif($user->is_active)
+                                        <span class="badge bg-success">Aktif</span>
+                                    @else
+                                        <span class="badge bg-danger">Nonaktif</span>
+                                    @endif
 
-                                @if($user->email_verified_at)
-                                    <span class="small text-muted d-block mt-1"><i class="bi bi-check-circle-fill text-success"></i> Email Terverifikasi</span>
-                                @else
-                                    <span class="small text-muted d-block mt-1"><i class="bi bi-clock-history text-warning"></i> Belum Verifikasi</span>
-                                @endif
+                                    @if($user->email_verified_at)
+                                        <span class="small text-muted d-block mt-1 user-email-status"><i class="bi bi-check-circle-fill text-success"></i> Email Terverifikasi</span>
+                                    @else
+                                        <span class="small text-muted d-block mt-1 user-email-status"><i class="bi bi-clock-history text-warning"></i> Belum Verifikasi</span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="text-end pe-3" data-label="Aksi">
-                                <div class="d-inline-flex gap-1">
+                                <div class="user-actions d-inline-flex gap-1">
                                     <a href="{{ route('admin.users.show', $user->id) }}" class="btn btn-sm btn-outline-secondary" title="Detail">
                                         <i class="bi bi-eye"></i>
                                     </a>
@@ -182,5 +299,6 @@
             </div>
         </div>
     @endif
+</div>
 </div>
 @endsection
