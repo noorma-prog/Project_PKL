@@ -114,6 +114,37 @@ class GoogleSSOTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_native_google_account_without_a_layanit_user_is_sent_to_registration(): void
+    {
+        $email = 'new-google-user@example.test';
+        [$idToken, $keySet] = $this->createGoogleIdToken($email);
+        Http::fake([
+            'https://www.googleapis.com/oauth2/v3/certs' => Http::response($keySet),
+        ]);
+
+        $response = $this->postJson(route('auth.google.mobile.token'), [
+            'id_token' => $idToken,
+        ]);
+        $response->assertOk()->assertJsonStructure(['registration_ticket']);
+        $ticket = $response->json('registration_ticket');
+        $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $ticket);
+
+        $this->get(route('auth.google.mobile.register.consume', ['ticket' => $ticket]))
+            ->assertRedirect(route('register'))
+            ->assertSessionHas('google_registration.email', $email)
+            ->assertSessionHas('google_registration.name', 'Google Test User')
+            ->assertSessionHas('google_registration.expires_at');
+
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee($email)
+            ->assertSee('value="Google Test User"', false);
+        $this->assertGuest();
+
+        $this->get(route('auth.google.mobile.register.consume', ['ticket' => $ticket]))
+            ->assertRedirect(route('login'));
+    }
+
     public function test_google_callback_regenerates_the_authenticated_session(): void
     {
         $user = $this->createUser(User::ROLE_USER);
@@ -299,6 +330,7 @@ class GoogleSSOTest extends TestCase
     private function createGoogleIdToken(
         string $email,
         string $audience = 'google-client-id',
+        string $name = 'Google Test User',
     ): array {
         $privateKey = openssl_pkey_new([
             'private_key_type' => OPENSSL_KEYTYPE_RSA,
@@ -325,6 +357,7 @@ class GoogleSSOTest extends TestCase
             'azp' => 'google-android-client-id',
             'sub' => 'google-test-subject',
             'email' => $email,
+            'name' => $name,
             'email_verified' => true,
             'iat' => time(),
             'exp' => time() + 300,

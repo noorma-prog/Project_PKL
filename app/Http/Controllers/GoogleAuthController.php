@@ -23,6 +23,8 @@ class GoogleAuthController extends Controller
 {
     private const MOBILE_LOGIN_TICKET_PREFIX = 'layanit-mobile-google-login:';
 
+    private const MOBILE_REGISTRATION_TICKET_PREFIX = 'layanit-mobile-google-registration:';
+
     private const MOBILE_LOGIN_TICKET_TTL_SECONDS = 90;
 
     public function redirectToProvider(): RedirectResponse
@@ -171,6 +173,14 @@ class GoogleAuthController extends Controller
             ->limit(2)
             ->get();
 
+        if ($matchingUsers->isEmpty()) {
+            $googleName = is_string($claims->name ?? null) ? trim($claims->name) : null;
+
+            return response()->json([
+                'registration_ticket' => $this->issueMobileRegistrationTicket($email, $googleName),
+            ]);
+        }
+
         if ($matchingUsers->count() !== 1) {
             return response()->json([
                 'message' => 'Akun Google ini belum terdaftar atau belum memiliki akses ke LayanIT.',
@@ -229,6 +239,56 @@ class GoogleAuthController extends Controller
         return redirect()->route($this->dashboardRouteName($user));
     }
 
+    public function consumeMobileRegistration(Request $request): RedirectResponse
+    {
+        $ticket = $request->query('ticket');
+        if (! is_string($ticket) || preg_match('/\A[A-Za-z0-9]{64}\z/', $ticket) !== 1) {
+            return redirect()->route('login')->with(
+                'error',
+                'Sesi pendaftaran Google mobile tidak valid atau telah kedaluwarsa. Silakan coba kembali.'
+            );
+        }
+
+        $cache = Cache::store('file');
+        $ticketKey = $this->mobileRegistrationTicketKey($ticket);
+        $registration = $cache->lock($ticketKey.':consume', 5)
+            ->block(2, fn () => $cache->pull($ticketKey));
+
+        if (! is_array($registration) || ! is_string($registration['email'] ?? null)) {
+            return redirect()->route('login')->with(
+                'error',
+                'Sesi pendaftaran Google mobile tidak valid atau telah kedaluwarsa. Silakan coba kembali.'
+            );
+        }
+
+        $email = strtolower(trim($registration['email']));
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return redirect()->route('login')->with(
+                'error',
+                'Sesi pendaftaran Google mobile tidak valid atau telah kedaluwarsa. Silakan coba kembali.'
+            );
+        }
+
+        if (User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+            return redirect()->route('login')->with(
+                'error',
+                'Email Google ini sudah terdaftar. Silakan masuk menggunakan akun yang ada.'
+            );
+        }
+
+        $name = $registration['name'] ?? null;
+        $request->session()->put('google_registration', [
+            'email' => $email,
+            'name' => is_string($name) && trim($name) !== '' ? trim($name) : null,
+            'expires_at' => now()->addMinutes(15)->timestamp,
+        ]);
+
+        return redirect()->route('register')->with(
+            'google_registration_notice',
+            'Email Google belum terdaftar. Lengkapi formulir untuk mendaftar sebagai User/Pelapor.'
+        );
+    }
+
     private function issueMobileLoginTicket(User $user): string
     {
         $ticket = Str::random(64);
@@ -241,9 +301,26 @@ class GoogleAuthController extends Controller
         return $ticket;
     }
 
+    private function issueMobileRegistrationTicket(string $email, ?string $name): string
+    {
+        $ticket = Str::random(64);
+        Cache::store('file')->put(
+            $this->mobileRegistrationTicketKey($ticket),
+            ['email' => $email, 'name' => $name],
+            now()->addSeconds(self::MOBILE_LOGIN_TICKET_TTL_SECONDS)
+        );
+
+        return $ticket;
+    }
+
     private function mobileLoginTicketKey(string $ticket): string
     {
         return self::MOBILE_LOGIN_TICKET_PREFIX.hash('sha256', $ticket);
+    }
+
+    private function mobileRegistrationTicketKey(string $ticket): string
+    {
+        return self::MOBILE_REGISTRATION_TICKET_PREFIX.hash('sha256', $ticket);
     }
 
     private function loginRestrictionMessage(User $user): ?string

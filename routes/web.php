@@ -47,6 +47,8 @@ Route::post('/auth/google/mobile/token', [GoogleAuthController::class, 'exchange
     ->name('auth.google.mobile.token');
 Route::get('/auth/google/mobile/consume', [GoogleAuthController::class, 'consumeMobileLogin'])
     ->name('auth.google.mobile.consume');
+Route::get('/auth/google/mobile/register/consume', [GoogleAuthController::class, 'consumeMobileRegistration'])
+    ->name('auth.google.mobile.register.consume');
 
 Route::post('/email/verification-resend', [AuthController::class, 'resendVerificationEmail'])
     ->middleware('throttle:6,1')
