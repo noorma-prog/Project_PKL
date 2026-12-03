@@ -1139,6 +1139,64 @@ body[data-design="A"] .auth-form-sub {
         font-size: 22px;
     }
 
+    body[data-design="A"]:has(.dashboard-page) .page-header {
+        margin-bottom: 16px !important;
+    }
+
+    body[data-design="A"] .dashboard-page > .row.g-3.mb-4.dashboard-stat-grid:has(.stat-card) {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 12px !important;
+        width: 100%;
+        margin: 0 0 16px !important;
+    }
+
+    body[data-design="A"] .dashboard-page > .row.g-3.mb-4.dashboard-stat-grid-three:has(.stat-card) {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+
+    body[data-design="A"] .dashboard-page > .row.g-3.mb-4.dashboard-stat-grid > [class*="col-"] {
+        width: auto !important;
+        max-width: none !important;
+        min-width: 0;
+        flex: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    body[data-design="A"] .dashboard-page .stat-card {
+        box-sizing: border-box;
+        height: 72px;
+        min-height: 72px;
+        padding: 10px 12px;
+    }
+
+    body[data-design="A"] .dashboard-page .card.mb-4 {
+        margin-bottom: 14px !important;
+    }
+
+    body[data-design="A"] .dashboard-page .schedule-card {
+        margin-bottom: 14px;
+        padding: 12px 14px;
+    }
+
+    body[data-design="A"] .dashboard-page .card-header {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 10px 14px;
+    }
+
+    body[data-design="A"] .dashboard-page .table-empty-row > td {
+        padding-top: 1rem !important;
+        padding-bottom: 1rem !important;
+    }
+
+    body[data-design="A"] .dashboard-page > .mb-4,
+    body[data-design="A"] .dashboard-page > .alert {
+        margin-bottom: 16px !important;
+    }
+
     /* Tabel Operasional Berubah Menjadi Kartu di Mobile */
     body[data-design="A"] .table-responsive:not(.table-formal-preview) > table {
         display: block;

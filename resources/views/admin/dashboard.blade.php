@@ -5,8 +5,9 @@
 @section('page_subtitle', 'Kelola layanan IT dengan informasi yang jelas.')
 
 @section('content')
+<div class="dashboard-page">
 <!-- 4 Statistik Utama -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 dashboard-stat-grid">
     <div class="col-6 col-xl-3">
         <a href="{{ route('admin.tickets.index') }}" class="stat-card">
             <span class="stat-label">Total Laporan</span>
@@ -150,5 +151,6 @@
             </table>
         </div>
     </div>
+</div>
 </div>
 @endsection
