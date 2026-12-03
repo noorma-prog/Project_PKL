@@ -35,6 +35,94 @@
     .print-header {
         display: none;
     }
+
+    @media (max-width: 575.98px) {
+        .recap-page .filter-card {
+            margin-bottom: 16px !important;
+        }
+
+        .recap-page .filter-card > .card-body {
+            padding: 14px !important;
+        }
+
+        .recap-page .filter-card form > .row {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px !important;
+            margin: 0 !important;
+        }
+
+        .recap-page .filter-card form > .row > [class*="col-"] {
+            width: auto !important;
+            max-width: none !important;
+            min-width: 0;
+            flex: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .recap-page .filter-card .form-control,
+        .recap-page .filter-card .form-select {
+            width: 100%;
+            min-width: 0;
+            height: 44px !important;
+            min-height: 44px !important;
+            font-size: 16px !important;
+        }
+
+        .recap-page .recap-filter-actions {
+            flex-wrap: wrap;
+        }
+
+        .recap-page .recap-filter-actions .btn-primary {
+            width: 100%;
+            min-height: 48px;
+        }
+
+        .recap-page .recap-filter-actions .btn-link {
+            margin: 0 auto;
+        }
+
+        body[data-design="A"] .recap-page > .row.g-3.mb-4.recap-stat-grid:has(.stat-card) {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 12px !important;
+            width: 100%;
+            margin: 0 0 16px !important;
+        }
+
+        .recap-page > .row.g-3.mb-4.recap-stat-grid > [class*="col-"] {
+            width: auto !important;
+            max-width: none !important;
+            min-width: 0;
+            flex: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .recap-page .stat-card {
+            box-sizing: border-box;
+            height: 72px;
+            min-height: 72px;
+            padding: 10px 12px;
+        }
+
+        .recap-page .action-buttons-wrap {
+            gap: 10px !important;
+            margin-bottom: 16px !important;
+        }
+
+        .recap-page .action-buttons-wrap .btn {
+            width: 100%;
+            min-height: 48px;
+        }
+    }
+
+    @media (max-width: 359.98px) {
+        .recap-page .filter-card form > .row {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
 </style>
 @endsection
 
@@ -48,6 +136,7 @@
     <small class="text-muted">Dicetak pada: {{ date('d F Y, H:i') }} WITA</small>
 </div>
 
+<div class="recap-page">
 <!-- Filter Card -->
 <div class="card bg-white border-0 shadow-sm mb-4 filter-card" style="border: 1px solid #E2E8F0 !important; border-radius: 8px;">
     <div class="card-body p-3 p-md-4">
@@ -90,7 +179,7 @@
                 </div>
             </div>
 
-            <div class="mt-3 d-flex align-items-center gap-2">
+            <div class="mt-3 d-flex align-items-center gap-2 recap-filter-actions">
                 <button type="submit" class="btn btn-primary fw-medium px-4" style="background-color: #234ED8; border-color: #234ED8; height: 38px; border-radius: 6px; font-size: 13px;">
                     Tampilkan Rekap
                 </button>
@@ -119,7 +208,7 @@
 @endphp
 
 <!-- Stat Cards (Ringkasan Total, Selesai, Penanganan, Verifikasi) -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 recap-stat-grid">
     <div class="col-6 col-md-3">
         <a href="{{ $urlTotal }}" class="stat-card {{ $isTotalActive ? 'active' : '' }}" data-status="" title="Tampilkan seluruh laporan">
             <div class="stat-label">Total</div>
@@ -211,6 +300,7 @@
             </tbody>
         </table>
     </div>
+</div>
 </div>
 @endsection
 
