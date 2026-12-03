@@ -34,13 +34,24 @@
                 padding: 0.75rem;
             }
 
-            .admin-users-page .users-table tbody > tr:not(.table-empty-row) > td {
+            body[data-design="A"] .admin-users-page .users-table tbody > tr:not(.table-empty-row) > td {
+                display: grid;
                 grid-template-columns: minmax(5.25rem, 30%) minmax(0, 1fr);
+                align-items: start;
                 gap: 0.65rem;
                 padding: 0.65rem 0;
+                text-align: left !important;
             }
 
-            .admin-users-page .user-name,
+            .admin-users-page .user-summary {
+                min-width: 0;
+            }
+
+            .admin-users-page .user-name {
+                overflow-wrap: normal;
+                word-break: normal;
+            }
+
             .admin-users-page .user-contact,
             .admin-users-page .user-satker {
                 min-width: 0;
@@ -80,7 +91,7 @@
                 display: inline-flex;
             }
 
-            .admin-users-page .user-actions .btn {
+            body[data-design="A"] .admin-users-page .users-table tbody > tr:not(.table-empty-row) > td:last-child .user-actions .btn {
                 display: inline-flex;
                 width: 44px;
                 min-width: 44px;
@@ -175,12 +186,14 @@
                     @forelse($users as $user)
                         <tr>
                             <td class="ps-3 user-details-cell" data-label="Pengguna">
-                                <div class="fw-bold text-dark user-name">{{ $user->name }}</div>
-                                <div class="small text-muted user-contact">
-                                    {{ $user->email }}
-                                    @if($user->nrp_nip)
-                                        • NRP: {{ $user->nrp_nip }}
-                                    @endif
+                                <div class="user-summary">
+                                    <div class="fw-bold text-dark user-name">{{ $user->name }}</div>
+                                    <div class="small text-muted user-contact">
+                                        {{ $user->email }}
+                                        @if($user->nrp_nip)
+                                            • NRP: {{ $user->nrp_nip }}
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
                             <td data-label="Role & Satker">
