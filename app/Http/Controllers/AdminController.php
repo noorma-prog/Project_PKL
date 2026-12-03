@@ -391,13 +391,13 @@ class AdminController extends Controller
         ]);
 
         if (!app(AccountActivationSender::class)->send($user)) {
-            return redirect()->route('admin.users.index')->with(
+            return redirect()->route('admin.dashboard')->with(
                 'error',
                 'Akun berhasil dibuat dalam status menunggu aktivasi, tetapi undangan email belum dapat dikirim. Periksa konfigurasi email lalu kirim ulang undangan.'
             );
         }
 
-        return redirect()->route('admin.users.index')->with(
+        return redirect()->route('admin.dashboard')->with(
             'success',
             'Akun berhasil dibuat. Undangan untuk mengatur kata sandi telah dikirim ke email pengguna.'
         );

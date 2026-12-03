@@ -249,7 +249,7 @@ class LayanItWorkflowTest extends TestCase
             'phone_number' => '081234599999',
             'alamat' => 'Bid TIK POLDA',
         ]);
-        $createResponse->assertRedirect(route('admin.users.index'))->assertSessionHas('success');
+        $createResponse->assertRedirect(route('admin.dashboard'))->assertSessionHas('success');
 
         $managedUser = User::where('email', 'crud-teknisi@polda.go.id')->firstOrFail();
         $this->assertSame(User::ROLE_TEKNISI, $managedUser->role);
