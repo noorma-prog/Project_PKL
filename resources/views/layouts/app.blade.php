@@ -520,6 +520,107 @@
                 gap: 0.5rem;
             }
         }
+
+        @media (max-width: 767.98px) {
+            .content-area .table-responsive > table tbody > tr:not(.table-empty-row) > td {
+                grid-template-columns: minmax(4.25rem, 30%) minmax(0, 1fr);
+                gap: 0.4rem;
+            }
+
+            .content-area .table-responsive td,
+            .content-area .table-responsive th {
+                overflow-wrap: anywhere;
+            }
+
+            .content-area .table-responsive td[data-label="Aksi"] .btn {
+                justify-self: start;
+                max-width: 100%;
+            }
+
+            .content-area .badge {
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .topbar {
+                padding: 0.5rem 0.75rem;
+                gap: 0.5rem;
+            }
+
+            .topbar > .d-flex {
+                gap: 0.5rem !important;
+            }
+
+            .topbar > .d-flex:last-child {
+                flex: 0 0 auto;
+            }
+
+            .topbar .topbar-user-badge {
+                display: none;
+            }
+
+            .content-area {
+                padding: 0.875rem 0.625rem 1.5rem;
+            }
+
+            .content-area .page-header {
+                margin-bottom: 1rem !important;
+            }
+
+            .content-area .page-title {
+                font-size: clamp(1.15rem, 5vw, 1.4rem);
+                line-height: 1.25;
+                overflow-wrap: anywhere;
+            }
+
+            .content-area .page-subtitle {
+                font-size: 0.8125rem;
+            }
+
+            .content-area .stat-card {
+                height: auto;
+                min-height: 72px;
+                padding: 0.7rem;
+            }
+
+            .content-area .stat-card .stat-label {
+                font-size: 0.7rem;
+                line-height: 1.3;
+                overflow-wrap: anywhere;
+            }
+
+            .content-area .stat-card .stat-value,
+            .content-area .stat-card h3 {
+                font-size: clamp(1.2rem, 7vw, 1.4rem);
+            }
+
+            .content-area .form-control,
+            .content-area .form-select {
+                max-width: 100%;
+            }
+
+            .content-area .modal-dialog {
+                max-width: calc(100% - 1rem);
+                margin: 0.5rem auto;
+            }
+
+            .content-area .modal-content {
+                max-height: calc(100dvh - 1rem);
+            }
+        }
+
+        @media (max-width: 359.98px) {
+            .topbar {
+                padding-right: 0.5rem;
+                padding-left: 0.5rem;
+            }
+
+            .topbar > .d-flex {
+                gap: 0.35rem !important;
+            }
+        }
     </style>
     @yield('styles')
 </head>
