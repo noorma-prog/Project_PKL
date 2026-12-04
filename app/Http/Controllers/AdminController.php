@@ -641,77 +641,14 @@ class AdminController extends Controller
     }
 
     // -------------------------------------------------------------
-    // USE CASE: MENGELOLA KATEGORI GANGGUAN (Tambah, Ubah, Lihat, Hapus)
+    // MENAMPILKAN KATEGORI GANGGUAN DARI LAPORAN PENGGUNA
     // -------------------------------------------------------------
     public function categories()
     {
         $categories = Category::withCount('tickets')->latest()->get();
+
         return view('admin.categories.index', compact('categories'));
     }
-
-    public function storeCategory(Request $request)
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:categories,name'],
-            'description' => ['nullable', 'string', 'max:500'],
-            'icon' => ['nullable', 'string', 'max:50'],
-        ], [
-            'name.required' => 'Nama kategori wajib diisi.',
-            'name.unique' => 'Kategori dengan nama tersebut sudah ada.',
-        ]);
-
-        Category::create([
-            'name' => $validated['name'],
-            'slug' => \Illuminate\Support\Str::slug($validated['name']),
-            'description' => $validated['description'] ?? null,
-            'icon' => $validated['icon'] ?? 'bi-tag',
-            'is_active' => true,
-        ]);
-
-        return back()->with('success', 'Kategori permasalahan berhasil ditambahkan.');
-    }
-
-    public function updateCategory(Request $request, int $id)
-    {
-        $category = Category::findOrFail($id);
-
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'unique:categories,name,' . $category->id],
-            'description' => ['nullable', 'string', 'max:500'],
-            'icon' => ['nullable', 'string', 'max:50'],
-            'is_active' => ['required', 'boolean'],
-        ]);
-
-        $category->name = $validated['name'];
-        $category->slug = \Illuminate\Support\Str::slug($validated['name']);
-        $category->description = $validated['description'] ?? null;
-        $category->icon = $validated['icon'] ?? 'bi-tag';
-        $category->is_active = (bool) $validated['is_active'];
-        $category->save();
-
-        return back()->with('success', 'Kategori berhasil diperbarui.');
-    }
-
-    public function destroyCategory(int $id)
-    {
-        $deleted = DB::transaction(function () use ($id): bool {
-            $category = Category::whereKey($id)->lockForUpdate()->firstOrFail();
-
-            if ($category->tickets()->exists()) {
-                return false;
-            }
-
-            $category->delete();
-            return true;
-        });
-
-        if (!$deleted) {
-            return back()->with('error', 'Kategori tidak dapat dihapus karena masih digunakan oleh tiket. Nonaktifkan kategori jika tidak ingin dipilih untuk laporan baru.');
-        }
-
-        return back()->with('success', 'Kategori permasalahan berhasil dihapus.');
-    }
-
     // -------------------------------------------------------------
     // USE CASE: MENGELOLA PADAL (Tambah, Ubah, Lihat, Hapus Padal)
     // -------------------------------------------------------------
@@ -906,3 +843,4 @@ class AdminController extends Controller
         return $pdf->download($fileName);
     }
 }
+
